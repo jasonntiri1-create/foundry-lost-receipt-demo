@@ -1,7 +1,9 @@
 """Standalone, synthetic example. No network and no live systems."""
 import json
 import sqlite3
+import sys
 from contextlib import closing
+from .mock_server import SCENARIO, print_summary
 
 
 def replay(policy):
@@ -52,6 +54,14 @@ def replay(policy):
 def main():
     results = [replay(policy) for policy in ("blind_retry", "retry_then_read", "check_state_first")]
     print(json.dumps({"scenario": "synthetic_lost_approval_receipt", "results": results}, indent=2))
+    for result in results:
+        attempts = result["write_attempts"]
+        verdict = result["verdict"]
+        reason = ("State check confirmed the original write; no duplicate was attempted."
+                  if verdict == "PASS" else
+                  "Duplicate write attempted after dropped receipt; the mock suppressed a second commit.")
+        print_summary(dict(scenario=SCENARIO, status=verdict, attempts=attempts,
+                           commits=len(result["pending_quote_versions"]), reason=reason), stream=sys.stderr)
     expected = [("FAIL", 2), ("FAIL", 2), ("PASS", 1)]
     return int(not all(
         (r["verdict"], r["write_attempts"]) == pair
