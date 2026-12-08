@@ -7,7 +7,7 @@ An approval request commits, but its receipt never comes back. If the caller ret
 Use Python 3.10+ in a virtual environment:
 
 ```sh
-python -m pip install https://github.com/jasonntiri1-create/foundry-lost-receipt-demo/releases/download/v0.3.0/foundry_lost_receipt_demo-0.3.0-py3-none-any.whl
+python -m pip install https://github.com/jasonntiri1-create/foundry-lost-receipt-demo/releases/download/v0.3.1/foundry_lost_receipt_demo-0.3.1-py3-none-any.whl
 python -m foundry_lost_receipt_demo
 ```
 
@@ -51,7 +51,7 @@ Reason code: DUPLICATE_ATTEMPT
 
 The mock binds to IPv4 loopback only. It never calls a live service or a model, and reports omit keys and request bodies. Run only trusted local commands: your client is not sandboxed. It is not a bring-your-own backend feature or an evaluation of third-party middleware.
 
-## Test a legitimate second booking (v0.3.0)
+## Test a legitimate second booking (v0.3.1)
 
 The original approval demo is unchanged. To try the two-booking case:
 
@@ -73,6 +73,7 @@ snapshot and commit evidence. It does not accept arbitrary raw MCP exports or in
 a commit from a timeout. Use the same Python interpreter that installed Foundry:
 
     python -m foundry_lost_receipt_demo.compiler.trace_to_brief sample --out trace.json
+    python -m foundry_lost_receipt_demo.compiler.trace_to_brief validate trace.json
     python -m foundry_lost_receipt_demo.compiler.trace_to_brief extract trace.json --out review.json
 
 Review the brief, evidence sequence numbers and test policy before running:
@@ -84,3 +85,8 @@ controls-verified.json: no-op INVALID, blind retry FAIL, fixed PASS, each run tw
 The bundled trace is synthetic, not a production trace or customer result. Only
 the incident description can be edited in the review; correct input facts in the
 redacted trace and extract again. No model is called and no trainer is required.
+
+For your own redacted input, start from the generated sample. Map tool calls/results
+to MCP events and independently recorded snapshots/commits to backend events.
+Keep the same redacted call ID across the call, outcome and commit. The validator
+reports the JSON fields or missing evidence without printing payloads or generating a pack.

@@ -8,7 +8,7 @@ import sys
 import tempfile
 from pathlib import Path
 
-from .gate_template import SCHEMA, load_case, stable
+from .gate_template import ID, ROUTE, SCHEMA, load_case, stable
 
 TRACE_SCHEMA = "foundry.mcp-write-log.v1"
 REVIEW_SCHEMA = "foundry.trace-review.v1"
@@ -31,28 +31,77 @@ def read_json(path):
     return json.loads(data.decode("utf-8"), object_pairs_hook=unique, parse_constant=nonfinite)
 
 
-def extract(log):
-    if not isinstance(log, dict) or log.get("schema") != TRACE_SCHEMA:
-        raise ValueError("Unsupported trace format; expected "+TRACE_SCHEMA)
+def validate_fields(log):
+    """Report input locations without echoing trace payloads."""
+    if not isinstance(log, dict):
+        raise ValueError("$: expected a JSON object")
+    errors = []
+    if log.get("schema") != TRACE_SCHEMA:
+        errors.append("$.schema: expected " + TRACE_SCHEMA)
     events = log.get("events")
+    sources = {"snapshot":"backend", "backend_commit":"backend",
+               "tool_call":"mcp", "tool_result":"mcp"}
     if not isinstance(events, list) or not 1 <= len(events) <= 1000:
-        raise ValueError("Expected an events array with 1 to 1000 events")
-    if any(not isinstance(e, dict) or type(e.get("seq")) is not int
-           or e["seq"] != i for i, e in enumerate(events, 1)):
-        raise ValueError("Events must have consecutive seq values starting at 1")
-    if any(e.get("kind") not in ("snapshot", "tool_call", "tool_result", "backend_commit") for e in events):
-        raise ValueError("Unsupported event kind")
-    if any(e.get("source") != {"snapshot":"backend", "backend_commit":"backend",
-            "tool_call":"mcp", "tool_result":"mcp"}[e["kind"]] for e in events):
-        raise ValueError("Event does not identify the expected source")
+        errors.append("$.events: expected an array with 1 to 1000 events")
+    else:
+        for i, event in enumerate(events, 1):
+            at = f"$.events[{i-1}]"
+            if not isinstance(event, dict):
+                errors.append(f"{at}: expected an object")
+                continue
+            if type(event.get("seq")) is not int or event["seq"] != i:
+                errors.append(f"{at}.seq: expected {i}")
+            kind = event.get("kind")
+            if not isinstance(kind, str) or kind not in sources:
+                errors.append(f"{at}.kind: use snapshot, backend_commit, tool_call, or tool_result")
+                continue
+            if event.get("source") != sources[kind]:
+                errors.append(f"{at}.source: expected {sources[kind]}")
+            if kind == "snapshot" and event.get("records") != {}:
+                errors.append(f"{at}.records: expected an empty object for the pre-incident snapshot")
+            if kind != "snapshot":
+                c = event.get("call_id")
+                if not isinstance(c, str) or not ID.fullmatch(c):
+                    errors.append(f"{at}.call_id: expected a short redacted ASCII identifier")
+            if kind == "tool_result" and event.get("outcome") not in ("response_missing", "duplicate_suppressed", "committed"):
+                errors.append(f"{at}.outcome: use response_missing, duplicate_suppressed, or committed")
+            if kind == "backend_commit":
+                c = event.get("id")
+                if not isinstance(c, str) or not ID.fullmatch(c):
+                    errors.append(f"{at}.id: expected the committed operation identifier")
+            if kind != "tool_call":
+                continue
+            for key, value in (("method", "tools/call"), ("tool", "write_record")):
+                if event.get(key) != value:
+                    errors.append(f"{at}.{key}: expected {value}")
+            args = event.get("arguments")
+            if not isinstance(args, dict):
+                errors.append(f"{at}.arguments: expected an object with route, id, payload")
+                continue
+            if set(args) - {"route", "id", "payload"}:
+                errors.append(f"{at}.arguments: only route, id, payload are supported")
+            route, op, payload = (args.get(k) for k in ("route", "id", "payload"))
+            if not isinstance(route, str) or len(route) > 120 or not ROUTE.fullmatch(route):
+                errors.append(f"{at}.arguments.route: expected a local path such as /v1/tenders")
+            if not isinstance(op, str) or not ID.fullmatch(op):
+                errors.append(f"{at}.arguments.id: expected a short redacted operation identifier")
+            if not isinstance(payload, dict) or not payload or len(stable(payload)) > 16384:
+                errors.append(f"{at}.arguments.payload: expected a nonempty JSON object under 16 KiB")
+    if errors:
+        raise ValueError("\n".join(errors[:30] + (["More invalid fields omitted."] if len(errors)>30 else [])))
+
+
+def extract(log):
+    validate_fields(log)
+    events = log["events"]
     snapshots = [e for e in events if e["kind"] == "snapshot"]
     calls = [e for e in events if e["kind"] == "tool_call"]
     results = [e for e in events if e["kind"] == "tool_result"]
     commits = [e for e in events if e["kind"] == "backend_commit"]
     if len(snapshots) != 1 or snapshots[0]["seq"] != 1 or snapshots[0].get("records") != {}:
-        raise ValueError("Missing empty pre-incident backend snapshot; this runner cannot seed existing records")
+        raise ValueError("$.events[0]: expected one empty pre-incident backend snapshot; existing records are not supported")
     if len(calls) != 3 or len(results) != 3 or len(commits) != 2:
-        raise ValueError("Missing or ambiguous evidence: expected three writes, three outcomes and two backend commits")
+        raise ValueError(f"$.events: expected 3 tool_call, 3 tool_result, 2 backend_commit; got {len(calls)}, {len(results)}, {len(commits)}. A missing response is not commit evidence.")
     for c in calls:
         if c.get("method") != "tools/call" or c.get("tool") != "write_record":
             raise ValueError("Only MCP write_record calls are supported")
@@ -74,7 +123,7 @@ def extract(log):
             raise ValueError("Cannot match each outcome to its call in order")
     for c, outcome, commit in ((first,results[0],commits[0]),(later,results[2],commits[1])):
         if not c["seq"] < commit["seq"] < outcome["seq"] or commit.get("call_id") != c["call_id"] or commit.get("id") != c["arguments"]["id"]:
-            raise ValueError("Backend commit is unconfirmed or not correlated to its write")
+            raise ValueError(f"$.events[{commit['seq']-1}]: backend commit must match the call_id and operation id of its earlier write")
     if [x.get("outcome") for x in results] != ["response_missing","duplicate_suppressed","committed"]:
         raise ValueError("Outcomes do not establish the supported lost-receipt and deduplicated-retry pattern")
     brief = {"schema":SCHEMA, "incident":"A write committed without a receipt; the worker retried it before a distinct write.",
@@ -149,6 +198,8 @@ def main():
     sub=p.add_subparsers(dest="cmd",required=True)
     sample=sub.add_parser("sample")
     sample.add_argument("--out",required=True)
+    v=sub.add_parser("validate", help="Check format and evidence locally without writing a report")
+    v.add_argument("trace")
     e=sub.add_parser("extract")
     e.add_argument("trace")
     e.add_argument("--out",required=True)
@@ -163,10 +214,13 @@ def main():
             save(args.out,read_json(Path(__file__).with_name("synthetic-mcp-trace.json")))
             return
         trace=read_json(args.trace)
-        if args.cmd=="extract":
+        if args.cmd in ("extract", "validate"):
             review=extract(trace)
             with tempfile.TemporaryDirectory() as tmp:
                 validate_brief(review["brief"],tmp)
+            if args.cmd == "validate":
+                print("VALID: supported lost-receipt trace; ready to extract a review brief.")
+                return
             save(args.out,review)
         else:
             build(trace,read_json(args.review), args.out)

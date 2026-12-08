@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "foundry-lost-receipt-demo"
-version = "0.3.0"
+version = "0.3.1"
 description = "A local Foundry demo of an approval write that succeeds without a receipt."
 readme = "README.md"
 requires-python = ">=3.10"
