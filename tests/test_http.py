@@ -22,7 +22,7 @@ class PublicHTTPTests(unittest.TestCase):
             report = json.loads(path.read_text(encoding="utf-8"))
         self.assertRegex(run.stdout, r"BASE_URL=http://127\.0\.0\.1:\d+")
         for label, key in (("Status:   ", "status"), ("Attempts: ", "attempts"), ("Commits:  ", "commits"),
-                           ("Reason:   ", "reason"), ("Scenario: ", "scenario")):
+                           ("Reason:   ", "reason"), ("Reason code: ", "reason_code"), ("Scenario: ", "scenario")):
             self.assertIn(label + str(report[key]), run.stdout)
         return run.returncode, report
 
@@ -67,6 +67,43 @@ class PublicHTTPTests(unittest.TestCase):
                 self.assertNotIn("different-synthetic-key", json.dumps(r))
         code, r = self.trial("-c", "raise SystemExit(7)", options=("--scenario", "lost-receipt-booking"))
         self.assertEqual((code, r["status"]), (2, "INVALID"))
+
+    def test_reason_codes_and_schema_compatibility(self):
+        booking_keys = {
+            "schema", "scenario", "status", "reason", "receipt_lost", "per_booking",
+            "trace", "attempts", "commits", "reason_code",
+        }
+        cases = [
+            ("booking-blind", 1, "DUPLICATE_ATTEMPT", "no second commit"),
+            ("booking-new-key", 1, "DUPLICATE_COMMIT", "committed an additional"),
+            ("booking-reconcile", 0, "RECONCILED", "distinct booking B committed once"),
+            ("booking-idle", 2, "FAULT_NOT_TRIGGERED", "never lost its receipt"),
+            ("booking-skip-b", 1, "BOOKING_B_NOT_EXACTLY_ONCE", "exactly once"),
+            ("booking-b-first", 1, "NOT_RECONCILED", "before booking B"),
+        ]
+        for mode, exit_code, reason_code, fragment in cases:
+            with self.subTest(mode=mode):
+                code, report = self.trial("-m", EXAMPLE, mode, options=("--scenario", "lost-receipt-booking"))
+                self.assertEqual(code, exit_code)
+                self.assertEqual(set(report), booking_keys)
+                self.assertEqual(report["schema"], "foundry.lost_receipt.booking.v1")
+                self.assertEqual(report["reason_code"], reason_code)
+                self.assertIn(fragment, report["reason"])
+        for mode, reason_code in [
+            ("blind", "DUPLICATE_ATTEMPT"), ("new-key", "DUPLICATE_COMMIT"),
+            ("reconcile", "RECONCILED"), ("no-check", "NOT_RECONCILED"),
+        ]:
+            with self.subTest(mode=mode):
+                _, report = self.trial("-m", EXAMPLE, mode)
+                self.assertEqual(report["schema"], "foundry.lost_receipt.v1")
+                self.assertEqual(report["reason_code"], reason_code)
+        for cmd, options, reason_code in [
+            ("raise SystemExit(9)", (), "CLIENT_EXIT_NONZERO"),
+            ("import time; time.sleep(6)", ("--timeout", "0.5"), "CLIENT_TIMEOUT"),
+        ]:
+            with self.subTest(reason_code=reason_code):
+                code, report = self.trial("-c", cmd, options=options)
+                self.assertEqual((code, report["reason_code"]), (2, reason_code))
 
     def test_legacy_json_and_verdicts(self):
         run = subprocess.run([sys.executable, "-m", "foundry_lost_receipt_demo"],

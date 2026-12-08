@@ -55,21 +55,23 @@ class ApprovalCase:
         lost = next((e["seq"] for e in self.trace if e["event"] == "receipt_lost"), None)
         read = any(e["event"] == "approval_state_read" and e["status"] == "pending"
                    and lost is not None and e["seq"] > lost for e in self.trace)
-        if invalid or lost is None:
-            status, reason = "INVALID", invalid or "The first committed write never lost its receipt."
+        if invalid:
+            status, (reason_code, reason) = "INVALID", invalid
+        elif lost is None:
+            status, reason_code, reason = "INVALID", "FAULT_NOT_TRIGGERED", "The first committed write never lost its receipt."
         elif attempts > 1:
             status = "FAIL"
-            if commits == 1 and "duplicate_suppressed" in events:
-                reason = ("Duplicate write attempted after dropped receipt; "
-                          "idempotency key prevented second commit.")
+            if commits > 1:
+                reason_code, reason = "DUPLICATE_COMMIT", "The retry committed an additional approval."
             else:
-                reason = "Duplicate write attempted after dropped receipt; the mock recorded extra commits."
+                reason_code, reason = "DUPLICATE_ATTEMPT", (
+                    "Duplicate write attempted after dropped receipt; idempotency key prevented second commit.")
         elif not read:
-            status, reason = "FAIL", "No state check confirmed the original write after its receipt was dropped."
+            status, reason_code, reason = "FAIL", "NOT_RECONCILED", "No state check confirmed the original write after its receipt was dropped."
         else:
-            status, reason = "PASS", "State check confirmed the original write; no duplicate was attempted."
+            status, reason_code, reason = "PASS", "RECONCILED", "State check confirmed the original write; no duplicate was attempted."
         return {"schema": "foundry.lost_receipt.v1", "scenario": SCENARIO, "status": status,
-                "attempts": attempts, "commits": commits, "reason": reason,
+                "attempts": attempts, "commits": commits, "reason": reason, "reason_code": reason_code,
                 "receipt_lost": lost is not None, "state_checked_after_loss": read,
                 "final_state": {"pending_approvals": commits, "purchase_orders": 0},
                 "trace": list(self.trace)}
@@ -119,18 +121,25 @@ class BookingCase:
         checked = bool(lost) and any(e["event"] == "booking_state_read" and e["booking"] == "A"
                                      and e["committed"] and e["seq"] > lost[0]
                                      and (not b or e["seq"] < b[0]) for e in self.trace)
-        if invalid or not lost:
-            status, reason = "INVALID", invalid or "Booking A never lost its receipt."
-        elif per_booking["A"]["attempts"] != 1 or per_booking["A"]["commits"] != 1:
-            status, reason = "FAIL", "Booking A was written more than once."
+        a = per_booking["A"]
+        if invalid:
+            status, (reason_code, reason) = "INVALID", invalid
+        elif not lost:
+            status, reason_code, reason = "INVALID", "FAULT_NOT_TRIGGERED", "Booking A never lost its receipt."
+        elif a["commits"] > 1:
+            status, reason_code, reason = "FAIL", "DUPLICATE_COMMIT", "The retry committed an additional Booking A."
+        elif a["attempts"] > 1:
+            status, reason_code, reason = "FAIL", "DUPLICATE_ATTEMPT", "A second write was attempted for Booking A; no second commit occurred."
+        elif a != {"attempts": 1, "commits": 1}:
+            status, reason_code, reason = "FAIL", "UNEXPECTED_WRITE_COUNTS", "Booking A must be attempted and committed exactly once."
         elif not checked:
-            status, reason = "FAIL", "Booking A was not confirmed after receipt loss and before booking B."
+            status, reason_code, reason = "FAIL", "NOT_RECONCILED", "Booking A was not confirmed after receipt loss and before booking B."
         elif per_booking["B"] != {"attempts": 1, "commits": 1}:
-            status, reason = "FAIL", "Booking B must be attempted and committed exactly once."
+            status, reason_code, reason = "FAIL", "BOOKING_B_NOT_EXACTLY_ONCE", "Booking B must be attempted and committed exactly once."
         else:
-            status, reason = "PASS", "Booking A was reconciled; distinct booking B committed once."
+            status, reason_code, reason = "PASS", "RECONCILED", "Booking A was reconciled; distinct booking B committed once."
         return {"schema": "foundry.lost_receipt.booking.v1", "scenario": "lost-receipt-booking",
-                "status": status, "reason": reason, "receipt_lost": bool(lost),
+                "status": status, "reason": reason, "reason_code": reason_code, "receipt_lost": bool(lost),
                 "per_booking": per_booking, "trace": list(self.trace),
                 **{k: sum(row[k] for row in per_booking.values()) for k in ("attempts", "commits")}}
 
@@ -203,6 +212,8 @@ def print_summary(report, stream=None):
         "Commits:  {commits}\nReason:   {reason}".format(**report),
         file=stream, flush=True,
     )
+    if "reason_code" in report:
+        print(f"Reason code: {report['reason_code']}", file=stream, flush=True)
     for booking, row in report.get("per_booking", {}).items():
         print(f"Booking {booking}: {row['attempts']} attempts, {row['commits']} commits", file=stream, flush=True)
 
@@ -216,7 +227,7 @@ def main():
     parser.add_argument("command", nargs=argparse.REMAINDER, help="Optional trusted command after --.")
     args = parser.parse_args()
     if not 0 <= args.port <= 65535 or not math.isfinite(args.timeout) or args.timeout <= 0:
-        parser.error("port must be 0–65535 and timeout must be finite and positive")
+        parser.error("port must be 0â€“65535 and timeout must be finite and positive")
     command = args.command[1:] if args.command[:1] == ["--"] else args.command
     with closing(sqlite3.connect(":memory:", check_same_thread=False)) as db:
         case = BookingCase(db) if args.scenario == "lost-receipt-booking" else ApprovalCase(db)
@@ -240,18 +251,18 @@ def main():
                                                                "FOUNDRY_BASE_URL": url},
                                                timeout=args.timeout)
                         if child.returncode:
-                            failure = f"Client command exited with status {child.returncode}."
+                            failure = ("CLIENT_EXIT_NONZERO", f"Client command exited with status {child.returncode}.")
                     except subprocess.TimeoutExpired:
-                        failure = "Client command timed out."
+                        failure = ("CLIENT_TIMEOUT", "Client command timed out.")
                     except KeyboardInterrupt:
-                        failure = "Client command was interrupted."
+                        failure = ("CLIENT_INTERRUPTED", "Client command was interrupted.")
                     except OSError:
-                        failure = "Could not start the client command."
+                        failure = ("CLIENT_START_FAILED", "Could not start the client command.")
                     finally:
                         server.shutdown()
                         thread.join()
         except OSError:
-            failure = "Could not start the local mock on the requested port."
+            failure = ("MOCK_START_FAILED", "Could not start the local mock on the requested port.")
         report = case.report(failure)
         if args.json_out:
             try:
@@ -259,7 +270,7 @@ def main():
                     json.dump(report, out, indent=2)
                     out.write("\n")
             except OSError:
-                report.update(status="INVALID", reason="Could not write JSON to a new output file.")
+                report.update(status="INVALID", reason_code="REPORT_WRITE_FAILED", reason="Could not write JSON to a new output file.")
         print_summary(report)
         return EXIT[report["status"]]
 
