@@ -105,6 +105,21 @@ class PublicHTTPTests(unittest.TestCase):
                 code, report = self.trial("-c", cmd, options=options)
                 self.assertEqual((code, report["reason_code"]), (2, reason_code))
 
+    def test_bare_python_for_bundled_example(self):
+        with tempfile.TemporaryDirectory() as folder:
+            path = Path(folder) / "booking.json"
+            run = subprocess.run(
+                [sys.executable, "-m", MODULE, "--scenario", "lost-receipt-booking",
+                 "--json-out", str(path), "--", "python", "-m", EXAMPLE, "booking-reconcile"],
+                capture_output=True, text=True, timeout=15,
+            )
+            self.assertEqual(run.returncode, 0, (run.stdout, run.stderr))
+            report = json.loads(path.read_text(encoding="utf-8"))
+            self.assertEqual(report["reason_code"], "RECONCILED")
+            self.assertEqual(report["per_booking"], {
+                "A": {"attempts": 1, "commits": 1}, "B": {"attempts": 1, "commits": 1},
+            })
+
     def test_legacy_json_and_verdicts(self):
         run = subprocess.run([sys.executable, "-m", "foundry_lost_receipt_demo"],
                              capture_output=True, text=True, timeout=10, check=True)

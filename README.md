@@ -7,7 +7,7 @@ An approval request commits, but its receipt never comes back. If the caller ret
 Use Python 3.10+ in a virtual environment:
 
 ```sh
-python -m pip install https://github.com/jasonntiri1-create/foundry-lost-receipt-demo/releases/download/v0.2.2/foundry_lost_receipt_demo-0.2.2-py3-none-any.whl
+python -m pip install https://github.com/jasonntiri1-create/foundry-lost-receipt-demo/releases/download/v0.2.3/foundry_lost_receipt_demo-0.2.3-py3-none-any.whl
 python -m foundry_lost_receipt_demo
 ```
 
@@ -51,7 +51,7 @@ Reason code: DUPLICATE_ATTEMPT
 
 The mock binds to IPv4 loopback only. It never calls a live service or a model, and reports omit keys and request bodies. Run only trusted local commands: your client is not sandboxed. It is not a bring-your-own backend feature or an evaluation of third-party middleware.
 
-## Test a legitimate second booking (v0.2.2)
+## Test a legitimate second booking (v0.2.3)
 
 The original approval demo is unchanged. To try the two-booking case:
 

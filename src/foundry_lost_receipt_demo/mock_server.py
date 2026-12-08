@@ -229,6 +229,12 @@ def main():
     if not 0 <= args.port <= 65535 or not math.isfinite(args.timeout) or args.timeout <= 0:
         parser.error("port must be 0â€“65535 and timeout must be finite and positive")
     command = args.command[1:] if args.command[:1] == ["--"] else args.command
+    # Windows may resolve a bare "python" to the base interpreter despite the
+    # activated venv. Pin only our example; explicit paths and custom workers
+    # retain the runtime their caller chose.
+    if (command and command[0].lower() in {"python", "python.exe"}
+            and command[1:3] == ["-m", "foundry_lost_receipt_demo.example"]):
+        command = [sys.executable, *command[1:]]
     with closing(sqlite3.connect(":memory:", check_same_thread=False)) as db:
         case = BookingCase(db) if args.scenario == "lost-receipt-booking" else ApprovalCase(db)
         failure = None
