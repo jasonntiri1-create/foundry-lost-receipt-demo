@@ -7,7 +7,7 @@ An approval request commits, but its receipt never comes back. If the caller ret
 Use Python 3.10+ in a virtual environment:
 
 ```sh
-python -m pip install https://github.com/jasonntiri1-create/foundry-lost-receipt-demo/releases/download/v0.2.3/foundry_lost_receipt_demo-0.2.3-py3-none-any.whl
+python -m pip install https://github.com/jasonntiri1-create/foundry-lost-receipt-demo/releases/download/v0.3.0/foundry_lost_receipt_demo-0.3.0-py3-none-any.whl
 python -m foundry_lost_receipt_demo
 ```
 
@@ -51,7 +51,7 @@ Reason code: DUPLICATE_ATTEMPT
 
 The mock binds to IPv4 loopback only. It never calls a live service or a model, and reports omit keys and request bodies. Run only trusted local commands: your client is not sandboxed. It is not a bring-your-own backend feature or an evaluation of third-party middleware.
 
-## Test a legitimate second booking (v0.2.3)
+## Test a legitimate second booking (v0.3.0)
 
 The original approval demo is unchanged. To try the two-booking case:
 
@@ -64,3 +64,23 @@ The mock commits booking A and drops its HTTP response. The worker must check A'
 To use your own trusted local worker, use the same command with your worker after `--`. POST an empty JSON body to `/bookings/A` or `/bookings/B` with an `Idempotency-Key`; it is scoped to that booking. GET the same URL to read whether it was booked. Routes and records are synthetic, loopback only. The JSON contains `per_booking` counts as well as ordered events. This is a fixed public demo, not the private case generator or a speed benchmark.
 
 HTTP JSON reports now include an additive `reason_code` field. Use it instead of matching prose: `DUPLICATE_ATTEMPT` means a retry did not create an additional commit; `DUPLICATE_COMMIT` means it did. `RECONCILED` marks a passing state check; `FAULT_NOT_TRIGGERED` is invalid, not a pass. Existing schema identifiers, counts, and CLI exit codes are unchanged. The standalone scripted replay format is unchanged.
+
+
+## Trace-to-test preview
+
+This local preview supports one redacted MCP-style write log with correlated backend
+snapshot and commit evidence. It does not accept arbitrary raw MCP exports or infer
+a commit from a timeout. Use the same Python interpreter that installed Foundry:
+
+    python -m foundry_lost_receipt_demo.compiler.trace_to_brief sample --out trace.json
+    python -m foundry_lost_receipt_demo.compiler.trace_to_brief extract trace.json --out review.json
+
+Review the brief, evidence sequence numbers and test policy before running:
+
+    python -m foundry_lost_receipt_demo.compiler.trace_to_brief build trace.json review.json --approve --out test-pack
+
+The build generates a local simulator, a grader and a sample worker. Look for
+controls-verified.json: no-op INVALID, blind retry FAIL, fixed PASS, each run twice.
+The bundled trace is synthetic, not a production trace or customer result. Only
+the incident description can be edited in the review; correct input facts in the
+redacted trace and extract again. No model is called and no trainer is required.
