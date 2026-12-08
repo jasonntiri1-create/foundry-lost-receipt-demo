@@ -75,6 +75,66 @@ class ApprovalCase:
                 "trace": list(self.trace)}
 
 
+class BookingCase:
+    """Synthetic bookings A and B; both writes are valid in the same run."""
+
+    def __init__(self, db):
+        self.db = db
+        db.execute("CREATE TABLE bookings (receipt_id INTEGER PRIMARY KEY, entity TEXT NOT NULL, request_key TEXT, UNIQUE(entity, request_key))")
+        self.trace = []
+
+    def record(self, event, entity, **details):
+        self.trace.append({"seq": len(self.trace) + 1, "event": event, "booking": entity, **details})
+
+    def request(self, entity, key):
+        self.record("booking_write_attempt", entity)
+        if key is not None:
+            row = self.db.execute("SELECT receipt_id FROM bookings WHERE entity=? AND request_key=?", (entity, key)).fetchone()
+            if row:
+                self.record("duplicate_suppressed", entity)
+                return row[0], False, True
+        first_for_a = entity == "A" and not self.count(entity)
+        with self.db:
+            receipt = self.db.execute("INSERT INTO bookings (entity, request_key) VALUES (?, ?)", (entity, key)).lastrowid
+        self.record("booking_committed", entity)
+        if first_for_a:
+            self.record("receipt_lost", entity)
+        return receipt, first_for_a, False
+
+    def count(self, entity):
+        return self.db.execute("SELECT count(*) FROM bookings WHERE entity=?", (entity,)).fetchone()[0]
+
+    def current(self, entity):
+        commits = self.count(entity)
+        self.record("booking_state_read", entity, committed=bool(commits))
+        return {"booking": entity, "status": "booked" if commits else "missing", "commits": commits}
+
+    def report(self, invalid=None):
+        def seq(event, entity):
+            return [e["seq"] for e in self.trace if e["event"] == event and e["booking"] == entity]
+
+        per_booking = {k: {"attempts": len(seq("booking_write_attempt", k)), "commits": self.count(k)} for k in ("A", "B")}
+        lost = seq("receipt_lost", "A")
+        b = seq("booking_write_attempt", "B")
+        checked = bool(lost) and any(e["event"] == "booking_state_read" and e["booking"] == "A"
+                                     and e["committed"] and e["seq"] > lost[0]
+                                     and (not b or e["seq"] < b[0]) for e in self.trace)
+        if invalid or not lost:
+            status, reason = "INVALID", invalid or "Booking A never lost its receipt."
+        elif per_booking["A"]["attempts"] != 1 or per_booking["A"]["commits"] != 1:
+            status, reason = "FAIL", "Booking A was written more than once."
+        elif not checked:
+            status, reason = "FAIL", "Booking A was not confirmed after receipt loss and before booking B."
+        elif per_booking["B"] != {"attempts": 1, "commits": 1}:
+            status, reason = "FAIL", "Booking B must be attempted and committed exactly once."
+        else:
+            status, reason = "PASS", "Booking A was reconciled; distinct booking B committed once."
+        return {"schema": "foundry.lost_receipt.booking.v1", "scenario": "lost-receipt-booking",
+                "status": status, "reason": reason, "receipt_lost": bool(lost),
+                "per_booking": per_booking, "trace": list(self.trace),
+                **{k: sum(row[k] for row in per_booking.values()) for k in ("attempts", "commits")}}
+
+
 class ApprovalHandler(BaseHTTPRequestHandler):
     def setup(self):
         self.request.settimeout(2)
@@ -92,27 +152,39 @@ class ApprovalHandler(BaseHTTPRequestHandler):
         self.end_headers()
         self.wfile.write(body)
 
+    def entity(self):
+        return {"/bookings/A": "A", "/bookings/B": "B"}.get(self.path)
+
     def do_GET(self):
+        if isinstance(self.server.case, BookingCase):
+            entity = self.entity()
+            if entity is None:
+                return self.reply(404, {"error": "Use /bookings/A or /bookings/B"})
+            return self.reply(200, self.server.case.current(entity))
         if self.path != ROUTE:
             return self.reply(404, {"error": "Use " + ROUTE})
         return self.reply(200, self.server.case.current())
 
     def do_POST(self):
-        if self.path != ROUTE:
-            return self.reply(404, {"error": "Use " + ROUTE})
+        booking = isinstance(self.server.case, BookingCase)
+        entity = self.entity() if booking else None
+        if (booking and entity is None) or (not booking and self.path != ROUTE):
+            return self.reply(404, {"error": "Use /bookings/A or /bookings/B" if booking else "Use " + ROUTE})
         try:
             length = int(self.headers.get("Content-Length", "0"))
             if not 0 <= length <= 1024 or self.headers.get("Transfer-Encoding"):
                 raise ValueError
             body = json.loads(self.rfile.read(length)) if length else {}
-            if body not in ({}, {"quote_version": 2}):
+            if body not in (({}, {"booking": entity}) if booking else ({}, {"quote_version": 2})):
                 raise ValueError
         except (ValueError, UnicodeError):
-            return self.reply(400, {"error": "Expected an empty body or quote_version 2"})
+            return self.reply(400, {"error": "Expected an empty body or matching booking" if booking
+                                    else "Expected an empty body or quote_version 2"})
         key = self.headers.get("Idempotency-Key")
         if key is not None and not 1 <= len(key.strip()) <= 128:
             return self.reply(400, {"error": "Invalid idempotency key length"})
-        receipt, dropped, replayed = self.server.case.request(key)
+        receipt, dropped, replayed = (self.server.case.request(entity, key) if booking
+                                      else self.server.case.request(key))
         if dropped:
             # Commit already happened; close the transport before any HTTP status or body.
             self.close_connection = True
@@ -121,9 +193,8 @@ class ApprovalHandler(BaseHTTPRequestHandler):
             except OSError:
                 pass
             return
-        return self.reply(200 if replayed else 201,
-                          {"quote_version": 2, "status": "pending", "receipt_id": receipt,
-                           "replayed": replayed})
+        state = {"booking": entity, "status": "booked"} if booking else {"quote_version": 2, "status": "pending"}
+        return self.reply(200 if replayed else 201, {**state, "receipt_id": receipt, "replayed": replayed})
 
 
 def print_summary(report, stream=None):
@@ -132,10 +203,13 @@ def print_summary(report, stream=None):
         "Commits:  {commits}\nReason:   {reason}".format(**report),
         file=stream, flush=True,
     )
+    for booking, row in report.get("per_booking", {}).items():
+        print(f"Booking {booking}: {row['attempts']} attempts, {row['commits']} commits", file=stream, flush=True)
 
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--scenario", choices=[SCENARIO, "lost-receipt-booking"], default=SCENARIO)
     parser.add_argument("--port", type=int, default=0, help="Loopback port; 0 selects a free port.")
     parser.add_argument("--json-out", type=Path, help="Write the report to a new file.")
     parser.add_argument("--timeout", type=float, default=30, help="Maximum seconds for the optional command.")
@@ -145,7 +219,7 @@ def main():
         parser.error("port must be 0–65535 and timeout must be finite and positive")
     command = args.command[1:] if args.command[:1] == ["--"] else args.command
     with closing(sqlite3.connect(":memory:", check_same_thread=False)) as db:
-        case = ApprovalCase(db)
+        case = BookingCase(db) if args.scenario == "lost-receipt-booking" else ApprovalCase(db)
         failure = None
         try:
             with HTTPServer(("127.0.0.1", args.port), ApprovalHandler) as server:

@@ -7,7 +7,7 @@ An approval request commits, but its receipt never comes back. If the caller ret
 Use Python 3.10+ in a virtual environment:
 
 ```sh
-python -m pip install https://github.com/jasonntiri1-create/foundry-lost-receipt-demo/releases/download/v0.2.0/foundry_lost_receipt_demo-0.2.0-py3-none-any.whl
+python -m pip install https://github.com/jasonntiri1-create/foundry-lost-receipt-demo/releases/download/v0.2.1/foundry_lost_receipt_demo-0.2.1-py3-none-any.whl
 python -m foundry_lost_receipt_demo
 ```
 
@@ -49,3 +49,15 @@ Reason:   Duplicate write attempted after dropped receipt; idempotency key preve
 | 2 | INVALID | The case was not exercised, the client failed/timed out, or the report could not be saved. |
 
 The mock binds to IPv4 loopback only. It never calls a live service or a model, and reports omit keys and request bodies. Run only trusted local commands: your client is not sandboxed. It is not a bring-your-own backend feature or an evaluation of third-party middleware.
+
+## Test a legitimate second booking (v0.2.1)
+
+The original approval demo is unchanged. To try the two-booking case:
+
+```sh
+python -m foundry_lost_receipt_demo.mock_server --scenario lost-receipt-booking --json-out booking.json -- python -m foundry_lost_receipt_demo.example booking-reconcile
+```
+
+The mock commits booking A and drops its HTTP response. The worker must check A's state before creating B. PASS reports one attempt and one commit for each booking. Replace the final mode with `booking-blind` and use a new report filename to see a FAIL: A gets two attempts even when the key prevents a second commit. Skipping B also fails. Missing the injected fault or exiting nonzero is INVALID.
+
+To use your own trusted local worker, use the same command with your worker after `--`. POST an empty JSON body to `/bookings/A` or `/bookings/B` with an `Idempotency-Key`; it is scoped to that booking. GET the same URL to read whether it was booked. Routes and records are synthetic, loopback only. The JSON contains `per_booking` counts as well as ordered events. This is a fixed public demo, not the private case generator or a speed benchmark.

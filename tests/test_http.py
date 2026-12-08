@@ -50,6 +50,24 @@ class PublicHTTPTests(unittest.TestCase):
                 self.assertEqual((code, report["status"], report["attempts"], report["commits"]),
                                  (2, "INVALID", 0, 0))
 
+    def test_booking_report(self):
+        for mode, status, a, b in [
+            ("booking-reconcile", "PASS", (1,1), (1,1)),
+            ("booking-blind", "FAIL", (2,1), (1,1)),
+            ("booking-new-key", "FAIL", (2,2), (1,1)),
+            ("booking-skip-b", "FAIL", (1,1), (0,0)),
+            ("booking-b-first", "FAIL", (1,1), (1,1)),
+            ("booking-idle", "INVALID", (0,0), (0,0)),
+        ]:
+            with self.subTest(mode=mode):
+                code, r = self.trial("-m", EXAMPLE, mode, options=("--scenario", "lost-receipt-booking"))
+                self.assertEqual((code, r["status"]), ({"PASS":0,"FAIL":1,"INVALID":2}[status], status))
+                self.assertEqual(r["per_booking"], {"A": dict(zip(("attempts","commits"), a)),
+                                                   "B": dict(zip(("attempts","commits"), b))})
+                self.assertNotIn("different-synthetic-key", json.dumps(r))
+        code, r = self.trial("-c", "raise SystemExit(7)", options=("--scenario", "lost-receipt-booking"))
+        self.assertEqual((code, r["status"]), (2, "INVALID"))
+
     def test_legacy_json_and_verdicts(self):
         run = subprocess.run([sys.executable, "-m", "foundry_lost_receipt_demo"],
                              capture_output=True, text=True, timeout=10, check=True)
