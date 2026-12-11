@@ -215,62 +215,77 @@ class SQLiteEvidenceStore:
                     (action_id, attempt_id, outcome, exception_type),
                 )
 
+    @staticmethod
+    def _checked_evidence(evidence: Evidence | Mapping[str, Any]) -> Evidence:
+        return Evidence.from_mapping(asdict(evidence) if isinstance(evidence, Evidence) else evidence)
+
     def add_evidence(self, evidence: Evidence | Mapping[str, Any]) -> bool:
-        item = Evidence.from_mapping(asdict(evidence) if isinstance(evidence, Evidence) else evidence)
+        with self.db:
+            self.db.execute("BEGIN IMMEDIATE")
+            return self._insert_evidence(self._checked_evidence(evidence))
+
+    def add_evidence_batch(self, evidence: Iterable[Evidence | Mapping[str, Any]]) -> None:
+        items = tuple(self._checked_evidence(item) for item in evidence)
+        if items:
+            with self.db:
+                self.db.execute("BEGIN IMMEDIATE")
+                for item in items:
+                    self._insert_evidence(item)
+
+    def _insert_evidence(self, item: Evidence) -> bool:
         columns = (
             item.action_id, item.attempt_id, item.source, item.signal,
             item.correlation, item.delivery_id, item.observed_as_of,
             int(item.retrospective), item.event_time, item.event_time_basis,
             int(item.reliable), int(item.conclusive),
         )
-        with self.db:
-            existing = self.db.execute(
+        existing = self.db.execute(
+            """
+            SELECT action_id, attempt_id, source, signal, correlation,
+                   delivery_id, observed_as_of, retrospective, event_time,
+                   event_time_basis, reliable, conclusive
+              FROM evidence WHERE evidence_id = ?
+            """,
+            (item.evidence_id,),
+        ).fetchone()
+        if existing is not None:
+            if tuple(existing) != columns:
+                raise ValueError(
+                    f"evidence_id already exists with different content: {item.evidence_id}"
+                )
+            return False
+
+        if item.source == "destination" and item.delivery_id is not None:
+            existing_deliveries = self.db.execute(
                 """
                 SELECT action_id, attempt_id, source, signal, correlation,
                        delivery_id, observed_as_of, retrospective, event_time,
                        event_time_basis, reliable, conclusive
-                  FROM evidence WHERE evidence_id = ?
+                  FROM evidence
+                 WHERE action_id = ? AND delivery_id = ? AND source = 'destination'
                 """,
-                (item.evidence_id,),
-            ).fetchone()
-            if existing is not None:
-                if tuple(existing) != columns:
-                    raise ValueError(
-                        f"evidence_id already exists with different content: {item.evidence_id}"
-                    )
+                (item.action_id, item.delivery_id),
+            ).fetchall()
+            # Exact re-observations add nothing, but stronger or better-timed
+            # evidence for the same delivery must still be stored.
+            if columns in existing_deliveries:
                 return False
 
-            if item.source == "destination" and item.delivery_id is not None:
-                existing_deliveries = self.db.execute(
-                    """
-                    SELECT action_id, attempt_id, source, signal, correlation,
-                           delivery_id, observed_as_of, retrospective, event_time,
-                           event_time_basis, reliable, conclusive
-                      FROM evidence
-                     WHERE action_id = ? AND delivery_id = ? AND source = 'destination'
-                    """,
-                    (item.action_id, item.delivery_id),
-                ).fetchall()
-                # Exact re-observations add nothing, but stronger or better-timed
-                # evidence for the same delivery must still be stored.
-                if columns in existing_deliveries:
-                    return False
-
-            self.db.execute(
-                """
-                INSERT INTO evidence(
-                    evidence_id, action_id, attempt_id, source, signal, correlation,
-                    delivery_id, observed_as_of, retrospective, event_time,
-                    event_time_basis, reliable, conclusive
-                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-                """,
-                (
-                    item.evidence_id, item.action_id, item.attempt_id, item.source,
-                    item.signal, item.correlation, item.delivery_id,
-                    item.observed_as_of, int(item.retrospective), item.event_time,
-                    item.event_time_basis, int(item.reliable), int(item.conclusive),
-                ),
-            )
+        self.db.execute(
+            """
+            INSERT INTO evidence(
+                evidence_id, action_id, attempt_id, source, signal, correlation,
+                delivery_id, observed_as_of, retrospective, event_time,
+                event_time_basis, reliable, conclusive
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+            """,
+            (
+                item.evidence_id, item.action_id, item.attempt_id, item.source,
+                item.signal, item.correlation, item.delivery_id,
+                item.observed_as_of, int(item.retrospective), item.event_time,
+                item.event_time_basis, int(item.reliable), int(item.conclusive),
+            ),
+        )
         return True
 
     def evidence_for(self, action_id: str) -> list[Evidence]:
