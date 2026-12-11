@@ -4,8 +4,8 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "foundry-lost-receipt-demo"
-version = "0.4.0"
-description = "A local Foundry demo of an approval write that succeeds without a receipt."
+version = "0.5.0"
+description = "Local verification and opt-in retry protection for write-capable Python tools."
 readme = "README.md"
 requires-python = ">=3.10"
 dependencies = []
@@ -15,3 +15,5 @@ where = ["src"]
 
 [tool.setuptools.package-data]
 "foundry_lost_receipt_demo.compiler" = ["synthetic-mcp-trace.json"]
+
+"foundry_lost_receipt_demo" = ["resources/*.json", "resources/*.txt"]

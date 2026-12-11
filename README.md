@@ -1,3 +1,58 @@
+# Foundry v0.5.0
+
+Foundry wraps an existing Python tool that changes something. It records each
+attempt and verifies what happened using evidence from the destination. It
+observes by default. Opt-in protection holds ambiguous retries rather than
+sending another write without proof.
+
+## 1. Install
+
+Use Python 3.10+ in a fresh virtual environment.
+
+```sh
+python -m pip install https://github.com/jasonntiri1-create/foundry-lost-receipt-demo/releases/download/v0.5.0/foundry_lost_receipt_demo-0.5.0-py3-none-any.whl
+```
+
+## 2. Run the bundled incident
+
+```sh
+python -m foundry_lost_receipt_demo.quickstart replay
+```
+
+Rue's redacted Matrix timeline reports `UNKNOWN` at the +30.8s retry decision
+and `LANDED` once later evidence confirms three deliveries. No separate
+download, credentials, or live Matrix connection is needed.
+
+## 3. Wrap one existing write tool
+
+```sh
+python -m foundry_lost_receipt_demo.quickstart template
+```
+
+Copy [the template](examples/wrap_your_tool.py) and replace the two example
+imports with your own tool and adapter. `WriteTool(db, your_write, guard=False)`
+records the call in local SQLite and does not change it. Reuse an `action_id`
+for the same intended write and use a distinct `attempt_id` for each invocation.
+
+## 4. Add readback and optionally turn on protection
+
+Pass a read-only callback that matches the original action and attempt to an
+independent outcome. Call `tool.check(action_id)` on recovery for `LANDED`,
+`DIDNT_LAND`, `STILL_QUEUED`, or `UNKNOWN`. Queue evidence is a snapshot: to
+assess it at the exact observation time use `check(action_id, refresh=False,
+as_of=timestamp)` after saving the evidence. An empty listing is not a failure.
+
+Leave `guard=False` while validating. To opt in on one staged workflow, set
+`guard=True` and supply a stable SHA-256 intent fingerprint. Use one persistent
+SQLite file shared by those workers and remove hidden retries inside the write
+function. Handle `VerifiedReceipt` as destination confirmation, and
+`ReconciliationRequired` as a handoff, not permission to retry. See the
+[retry guard's contract and limits](docs/retry-guard.md). There is no universal
+destination connector, automatic polling, or hosted agent service.
+
+<details>
+<summary>Archive / Older Synthetic Previews</summary>
+
 # Foundry: Lost Receipt Demo
 
 An approval request commits, but its receipt never comes back. If the caller retries with the same idempotency key, the final records look right. The trace still sees a second write attempt.
@@ -106,3 +161,5 @@ Replay the checked-in, redacted public incident without any network request:
 python -m foundry_lost_receipt_demo.shadow replay examples/rue-matrix-196802.json
 python -m foundry_lost_receipt_demo.shadow replay examples/rue-matrix-196802.json --json
 ```
+
+</details>
