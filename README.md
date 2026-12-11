@@ -1,4 +1,4 @@
-# Foundry v0.5.0
+# Foundry v0.5.1
 
 Foundry wraps an existing Python tool that changes something. It records each
 attempt and verifies what happened using evidence from the destination. It
@@ -7,10 +7,29 @@ sending another write without proof.
 
 ## 1. Install
 
-Use Python 3.10+ in a fresh virtual environment.
+Use Python 3.10+. Create a virtual environment and activate it for your shell.
+
+**Windows PowerShell**
+
+```powershell
+python -m venv .venv
+.\.venv\Scripts\Activate.ps1
+```
+
+If PowerShell blocks activation, leave its policy alone. Use
+``.\.venv\Scripts\python.exe`` instead of ``python`` in the commands below.
+
+**macOS / Linux**
 
 ```sh
-python -m pip install https://github.com/jasonntiri1-create/foundry-lost-receipt-demo/releases/download/v0.5.0/foundry_lost_receipt_demo-0.5.0-py3-none-any.whl
+python3 -m venv .venv
+source .venv/bin/activate
+```
+
+**Install the wheel**
+
+```sh
+python -m pip install https://github.com/jasonntiri1-create/foundry-lost-receipt-demo/releases/download/v0.5.1/foundry_lost_receipt_demo-0.5.1-py3-none-any.whl
 ```
 
 ## 2. Run the bundled incident
