@@ -102,3 +102,44 @@ class SelfServeTests(unittest.TestCase):
             finally:
                 chdir(old)
             self.assertEqual(output.getvalue().strip(), "LANDED")
+
+
+    def test_template_checks_after_timeout_and_preserves_original_exception(self):
+        from contextlib import redirect_stdout
+        from io import StringIO
+        from os import chdir, getcwd
+
+        example = Path(__file__).resolve().parents[1] / "examples/wrap_your_tool.py"
+        for has_proof in (False, True):
+            with self.subTest(has_proof=has_proof), tempfile.TemporaryDirectory() as folder:
+                adapter = ModuleType("your_app")
+                original_timeout = TimeoutError("remote response was lost")
+                writes = []
+                reads = []
+
+                def write(**kwargs):
+                    writes.append(kwargs)
+                    raise original_timeout
+
+                def readback(action, attempts):
+                    reads.append((action, attempts))
+                    if has_proof:
+                        return {"attempt_id": attempts[0], "evidence_id": "readback",
+                                "delivery_id": "destination-1"}
+                    return None
+
+                adapter.write_order = write
+                adapter.find_confirmed_write = readback
+                captured = StringIO()
+                previous = getcwd()
+                try:
+                    chdir(folder)
+                    with patch.dict(sys.modules, {"your_app": adapter}), redirect_stdout(captured):
+                        with self.assertRaises(TimeoutError) as raised:
+                            runpy.run_path(str(example))
+                finally:
+                    chdir(previous)
+                self.assertIs(raised.exception, original_timeout)
+                self.assertEqual(len(writes), 1)
+                self.assertEqual(reads, [("order-123:update:v1", ("attempt-1",))])
+                self.assertEqual(captured.getvalue().strip(), "LANDED" if has_proof else "UNKNOWN")
