@@ -90,3 +90,19 @@ For your own redacted input, start from the generated sample. Map tool calls/res
 to MCP events and independently recorded snapshots/commits to backend events.
 Keep the same redacted call ID across the call, outcome and commit. The validator
 reports the JSON fields or missing evidence without printing payloads or generating a pack.
+
+## Local shadow-verifier MVP
+
+The additive, standard-library-only shadow verifier observes exactly one
+existing tool call, stores only allow-listed evidence in SQLite, and never
+retries or mutates a live outcome. It fails open if the evidence store fails.
+It distinguishes what was knowable before a retry from later retrospective
+destination evidence. See [docs/shadow-verifier.md](docs/shadow-verifier.md)
+for the integration sketch and evidence rules.
+
+Replay the checked-in, redacted public incident without any network request:
+
+```sh
+python -m foundry_lost_receipt_demo.shadow replay examples/rue-matrix-196802.json
+python -m foundry_lost_receipt_demo.shadow replay examples/rue-matrix-196802.json --json
+```
