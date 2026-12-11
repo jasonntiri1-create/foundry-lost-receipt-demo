@@ -1,0 +1,80 @@
+{
+  "schema": "foundry.shadow.case.v1",
+  "case_id": "rue-matrix-196802-incident-1",
+  "source": {
+    "url": "https://github.com/openclaw/openclaw/issues/196802#issuecomment-7623059868",
+    "description": "Rue's Dec 11 reconstruction of incident 1"
+  },
+  "action_id": "redacted-action-rue-matrix-196802-incident-1",
+  "retry_decision_as_of": 30.8,
+  "queue_assessment_at_failure": {
+    "state": "UNKNOWN",
+    "basis": [
+      "logs_expired",
+      "transaction_id_derivation_suggests_queue_ownership_but_is_not_proof",
+      "later_reconciliation_at_plus_3.6_minutes_not_attributable",
+      "later_reconciliation_at_plus_3.8_minutes_not_attributable"
+    ]
+  },
+  "attempts": [
+    {
+      "attempt_id": "redacted-attempt-original",
+      "role": "original",
+      "started_as_of": -30.8,
+      "tool_result": {"kind": "error", "provider_code": 429, "failed_as_of": 0.0}
+    },
+    {
+      "attempt_id": "redacted-attempt-retry",
+      "role": "same_text_retry",
+      "started_as_of": 30.8,
+      "tool_result": {"kind": "error", "provider_code": 429, "failed_as_of": null}
+    },
+    {
+      "attempt_id": "redacted-attempt-third",
+      "role": "third_send",
+      "started_as_of": null,
+      "tool_result": {"kind": "success", "completed_as_of": null}
+    }
+  ],
+  "evidence": [
+    {
+      "evidence_id": "local-redacted-destination-original",
+      "action_id": "redacted-action-rue-matrix-196802-incident-1",
+      "attempt_id": "redacted-attempt-original",
+      "source": "destination",
+      "signal": "landed",
+      "correlation": "action_and_attempt",
+      "delivery_id": "local-redacted-delivery-original",
+      "observed_as_of": null,
+      "retrospective": true,
+      "event_time": 116.7,
+      "event_time_basis": "observed_matrix_server_timestamp"
+    },
+    {
+      "evidence_id": "local-redacted-destination-retry",
+      "action_id": "redacted-action-rue-matrix-196802-incident-1",
+      "attempt_id": "redacted-attempt-retry",
+      "source": "destination",
+      "signal": "landed",
+      "correlation": "action_and_attempt",
+      "delivery_id": "local-redacted-delivery-retry",
+      "observed_as_of": null,
+      "retrospective": true,
+      "event_time": 198.4,
+      "event_time_basis": "observed_matrix_server_timestamp"
+    },
+    {
+      "evidence_id": "local-redacted-destination-third",
+      "action_id": "redacted-action-rue-matrix-196802-incident-1",
+      "attempt_id": "redacted-attempt-third",
+      "source": "destination",
+      "signal": "landed",
+      "correlation": "action_and_attempt",
+      "delivery_id": "local-redacted-delivery-third",
+      "observed_as_of": null,
+      "retrospective": true,
+      "event_time": null,
+      "event_time_basis": "time_not_given"
+    }
+  ]
+}
