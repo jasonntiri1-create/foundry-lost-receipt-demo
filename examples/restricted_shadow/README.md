@@ -49,3 +49,27 @@ connection attempts. It is not a native syscall trace.
 
 Do not enable the retry guard in this experiment. No production prevention,
 customer deployment, or compliance certification is claimed.
+
+## Test with real PostgreSQL
+
+The optional database test uses native PostgreSQL (verified on Debian's
+PostgreSQL 17.12) in a private Linux loopback namespace, with a disposable
+cluster, synthetic orders, and locally generated logins.
+
+    examples/restricted_shadow/verify_postgres.sh WHEELHOUSE PG_BIN PG_SHARE
+
+Supply a compatible PostgreSQL bin directory containing initdb, pg_ctl,
+postgres and psql, and the corresponding share directory with postgres.bki.
+Linux must support nested unprivileged user/network namespaces. The runner
+brings up loopback in the outer namespace and runs PostgreSQL as a non-root
+user in the inner namespace. It intentionally refuses to run against an
+existing PostgreSQL URL. The disposable cluster trusts its test owner only
+on private loopback; never reuse that auth setup on a networked server.
+
+A real client deadline is induced once after COMMIT and once before COMMIT.
+Readback uses a distinct SCRAM-authenticated role with SELECT on the record
+ID and correlation columns only. The test checks that the role cannot
+insert, update, delete, or read the payload column. It verifies the actual
+committed row counts and that knowing the outcome doesn't change or retry
+the original agent call. The failures are injected and neither case claims
+a customer incident or production behavior.
