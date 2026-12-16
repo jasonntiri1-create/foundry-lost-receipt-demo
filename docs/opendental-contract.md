@@ -51,7 +51,7 @@ No cancellation is automated.
 ## Vendor mode
 
 Vendor mode accepts only `https://api.opendental.com` and never follows
-redirects or retries. The endpoint and authorization are operator-provided;
+redirects or retries a transport or POST. The endpoint and authorization are operator-provided;
 authorization is read only from environment variables and is never printed:
 
 ```powershell
@@ -67,7 +67,7 @@ python -m foundry_lost_receipt_demo.opendental_contract `
 That command is preflight-only. Add `--send-create` only after an operator
 has separately confirmed the endpoint is an authorized synthetic-only sandbox
 and intends one create. The response is deliberately not trusted; recovery
-uses fresh reads and exact marker/field matching. Timings separate upstream
+uses bounded readback polls, never a second POST, and exact marker/field matching. Timings separate upstream
 network wait, local processing, poll wait, throttle wait, and end-to-end time.
 Synthetic timings do not establish a deployed p95 target.
 
@@ -82,7 +82,8 @@ core and package defaults are unchanged.
 ## Recorded Windows run
 
 One synthetic socket-drop run recorded 1 POST, 1 fixture commit, exact
-marker recovery and a matching independent AptNum read. Timing: 64.847 ms
-local, 88.773 ms socket wait, 153.620 ms total. This run missed 15 ms;
-it is not a service p95 benchmark. The vendor path exited 3
-(REAL_SANDBOX_BLOCKED) without sending. The full suite passed 45/45.
+marker recovery and a matching independent AptNum read. A representative run
+reported 48.191 ms local processing, 67.809 ms socket wait, and 116.000 ms
+end-to-end. This run missed 15 ms; it is not a service p95 benchmark. The
+vendor path exited 3 (REAL_SANDBOX_BLOCKED) without sending. The full suite
+passed 46/46.
