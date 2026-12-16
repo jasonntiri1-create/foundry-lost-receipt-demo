@@ -32,4 +32,4 @@ Expected: `PASS`, one write attempt, one commit. This runs locally; it does not 
 
 Start with [the Python example](examples/wrap_your_tool.py). The wrapper observes by default; retry protection is opt-in and requires a read-only check that can identify the original write. See the [retry protection contract](docs/retry-guard.md) for setup and limits.
 
-[Open Dental synthetic probe](docs/opendental-contract.md) · [Older demos and trace tools](docs/older-demos.md)
+[Week 4 PostgreSQL demo and benchmark](docs/week4-demo.md) · [Open Dental synthetic probe](docs/opendental-contract.md) · [Older demos and trace tools](docs/older-demos.md)

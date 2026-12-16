@@ -1,0 +1,2 @@
+{"action_id": "fd7da04c-3603-5414-ab27-dbf18d16fd16", "adapter": "appointment", "next_step": "Review overlapping destination records before taking action.", "reason": "EXTERNAL_DRIFT_AFTER_FENCE", "safe_to_retry": false, "schema": "foundry.staff-exception.v1", "state": "NEEDS_REVIEW"}
+{"action_id": "ccb7ccfc-c76c-5eba-a7d9-5c6281a8f4a5", "adapter": "stripe", "next_step": "Review overlapping destination records before taking action.", "reason": "EXTERNAL_REFUND_DRIFT", "safe_to_retry": false, "schema": "foundry.staff-exception.v1", "state": "NEEDS_REVIEW"}
