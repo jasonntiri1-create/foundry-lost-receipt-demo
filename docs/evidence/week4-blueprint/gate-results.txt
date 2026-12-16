@@ -1,0 +1,16 @@
+----------------------------------------------------------------------
+Ran 61 tests in 23.593s
+
+OK
+test_1_cold_lazy_pool_and_warm_comparison (test_real_world_ugliness.RealWorldUglinessTests.test_1_cold_lazy_pool_and_warm_comparison) ... BURST {"appointment": {"cold": {"p50_ms": 398.198, "p95_ms": 531.684}, "warm": {"p50_ms": 450.076, "p95_ms": 523.015}}, "stripe": {"cold": {"p50_ms": 824.253, "p95_ms": 1056.702}, "warm": {"p50_ms": 751.429, "p95_ms": 982.389}}}
+ok
+test_2_epoch_steal_get_only_and_stale_sql_denial (test_real_world_ugliness.RealWorldUglinessTests.test_2_epoch_steal_get_only_and_stale_sql_denial) ... ok
+test_3_post_fence_human_drift_is_safe_exception (test_real_world_ugliness.RealWorldUglinessTests.test_3_post_fence_human_drift_is_safe_exception) ... ok
+test_4_preflight_and_post_fence_failures_are_fail_closed (test_real_world_ugliness.RealWorldUglinessTests.test_4_preflight_and_post_fence_failures_are_fail_closed) ... ok
+test_5_clock_dst_and_truncated_readback (test_real_world_ugliness.RealWorldUglinessTests.test_5_clock_dst_and_truncated_readback) ... ok
+test_6_killed_finalize_recovers_and_offline_chain_tamper_rejected (test_real_world_ugliness.RealWorldUglinessTests.test_6_killed_finalize_recovers_and_offline_chain_tamper_rejected) ... ok
+
+----------------------------------------------------------------------
+Ran 6 tests in 10.728s
+
+OK
