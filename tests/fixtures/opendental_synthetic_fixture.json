@@ -1,0 +1,9 @@
+{
+  "patient_num": 900001,
+  "clinic_num": 900002,
+  "provider_num": 900003,
+  "chair_num": 900004,
+  "start": "2035-01-02 09:00:00",
+  "appointment_type_num": 900005,
+  "duration_minutes": 30
+}
