@@ -74,6 +74,13 @@ destination connector, automatic polling, or hosted agent service.
 
 # Foundry: Lost Receipt Demo
 
+## Open Dental contract-first probe
+
+The isolated [Open Dental contract probe](docs/opendental-contract.md) proves
+the dropped-response marker recovery contract against a socket-based synthetic
+loopback fixture. It does not enable booking or contact a vendor. Vendor mode
+is blocked until an explicitly authorized synthetic-only sandbox is configured.
+
 An approval request commits, but its receipt never comes back. If the caller retries with the same idempotency key, the final records look right. The trace still sees a second write attempt.
 
 ## Install and try the scripted controls
