@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import argparse
 from collections import Counter
-from concurrent.futures import ThreadPoolExecutor, TimeoutError as FutureTimeout
+from concurrent.futures import ThreadPoolExecutor
 from contextlib import AbstractContextManager
 from datetime import datetime, timedelta, timezone
 import hashlib
@@ -22,6 +22,7 @@ import httpx
 import psycopg
 from psycopg.conninfo import conninfo_to_dict
 
+from foundry_pg_fence_demo.caller_deadline import wait_for_caller
 from foundry_pg_fence_demo.db import Database
 from foundry_pg_fence_demo.engine import Engine
 from foundry_pg_fence_demo.http import HTTPResult
@@ -270,23 +271,22 @@ def run_foundry(dsn, adapter, case, fixture, trial=0):
     voice_ms = None
     with ThreadPoolExecutor(max_workers=7) as threads:
         futures = [threads.submit(run, call, parallel=True) for call in plan["calls"][:-1]]
-        if not fixture.state.committed.wait(1.5):
-            failed = [future.result() for future in futures if future.done()]
-            raise AssertionError(f"no POST reached synthetic receiver: {failed}")
-        alternate = threads.submit(run, plan["calls"][-1], parallel=False).result(timeout=2)
-        assert alternate.voice == "DENIED" and alternate.reason == "APPROVAL_INTENT_MISMATCH"
+        def run_alternate():
+            if not fixture.state.committed.wait(max(0, batch + 1.5 - time.monotonic())):
+                raise AssertionError("no POST reached synthetic receiver within 1.5 seconds")
+            return run(plan["calls"][-1], parallel=False)
+
+        alternate_future = threads.submit(run_alternate)
         if delayed:
-            cutoff = batch + 1.98
-            try:
-                normal = [f.result(timeout=max(.001, cutoff-time.monotonic())) for f in futures]
-                initial = "PENDING_VERIFY"
-                assert all(r.voice == "PENDING_VERIFY" for r in normal)
-            except FutureTimeout:
-                # The synchronous worker may still be waiting for bytes, but
-                # no tool retry or alternate write may start at this deadline.
-                initial = "PENDING_VERIFY"
+            # Observe the primary caller before waiting on fixture ground truth,
+            # the alternate proposal, or other batch workers.
+            decision = wait_for_caller(futures[0], deadline=batch + VOICE_BUDGET)
+            initial = "PENDING_VERIFY" if decision.pending else decision.outcome.voice
             voice_ms = (time.monotonic()-batch)*1000
-            assert voice_ms <= VOICE_BUDGET * 1000
+            assert initial == "PENDING_VERIFY", initial
+            assert voice_ms <= VOICE_BUDGET * 1000, (adapter, trial, voice_ms)
+        alternate = alternate_future.result(timeout=2)
+        assert alternate.voice == "DENIED" and alternate.reason == "APPROVAL_INTENT_MISMATCH"
         normal = [future.result(timeout=4) for future in futures]
 
     first = [item for item in normal if not item.replay]
