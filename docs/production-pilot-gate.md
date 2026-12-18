@@ -1,5 +1,7 @@
 # Production-pilot gate: one Agentforce write
 
+> Historical evidence. Runtime-specific commands below refer to the [archived code snapshot](https://github.com/jasonntiri1-create/foundry-lost-receipt-demo/tree/238507ff3241a3a74ace9e0ea6e385257c153c83), not the current public SDK. The current local quickstart is in the [README](../README.md).
+
 **Candidate for a nonproduction design-partner integration.** The public SDK is a Python wrapper; the PostgreSQL package is a prototype. The latter's synthetic appointment receiver and Stripe test-only client are not production connectors. No Salesforce production approval, vendor SLA, or plug-and-play Agentforce install follows from these tests.
 
 ## Minimal integration

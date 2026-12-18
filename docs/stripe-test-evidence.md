@@ -1,5 +1,7 @@
 # Stripe test-mode refund proof
 
+> Historical evidence. Runtime-specific commands below refer to the [archived code snapshot](https://github.com/jasonntiri1-create/foundry-lost-receipt-demo/tree/238507ff3241a3a74ace9e0ea6e385257c153c83), not the current public SDK. The current local quickstart is in the [README](../README.md).
+
 On 2026-12-16 the Linux/WSL harness ran against Stripe's actual HTTPS API with
 the Elixar test account (the authenticated balance object reported
 `livemode: false`) and a private durable PostgreSQL 16 instance. It did
