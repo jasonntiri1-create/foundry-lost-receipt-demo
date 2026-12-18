@@ -1,5 +1,7 @@
 # Week 4 blueprint comparison: reproduction and limits
 
+> Historical evidence. Runtime-specific commands below refer to the [archived code snapshot](https://github.com/jasonntiri1-create/foundry-lost-receipt-demo/tree/238507ff3241a3a74ace9e0ea6e385257c153c83), not the current public SDK. The current local quickstart is in the [README](../README.md).
+
 This compares a modeled readback-and-retry architecture with three alternatives, not Foundry with a named operator's live production implementation. No third-party workflow was imported or executed. All writes went to local fixtures.
 
 ## Workloads

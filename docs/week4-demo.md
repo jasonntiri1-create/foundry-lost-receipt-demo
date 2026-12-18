@@ -1,5 +1,7 @@
 # Week 4 design-partner demo and packaging gate
 
+> Historical evidence. Runtime-specific commands below refer to the [archived code snapshot](https://github.com/jasonntiri1-create/foundry-lost-receipt-demo/tree/238507ff3241a3a74ace9e0ea6e385257c153c83), not the current public SDK. The current local quickstart is in the [README](../README.md).
+
 Run on December 16, 2026 from base `3254d45`. PostgreSQL 16.2 with `fsync=on`, `synchronous_commit=on`, and `full_page_writes=on`; fresh, dedicated databases for the demo, comparison, and chaos rerun. No core engine changes in this gate. All 49 original regression tests, six new sandbox mock tests and all six original PostgreSQL chaos drills passed.
 
 ## Demo results
